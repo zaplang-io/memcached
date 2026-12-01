@@ -118,6 +118,31 @@ def _server_errors():
     assert empty_server
     assert reader._read_line() == b"ERROR_LIKE"
 
+@test
+def _error_message_decoding():
+    # ASCII error text decodes to plain text, never a b'...' repr.
+    assert _error_message(b"SERVER_ERROR out of memory", 13) == "out of memory"
+    assert _error_message(b"CLIENT_ERROR bad data chunk", 13) == "bad data chunk"
+
+    # Multibyte UTF-8 error text decodes to the original string.
+    auto accented = bytes("réessayez plus tard — café")
+    assert _error_message(b"SERVER_ERROR " + accented, 13) == "réessayez plus tard — café"
+    auto emoji = bytes("temporarily full 🔥")
+    assert _error_message(b"SERVER_ERROR " + emoji, 13) == "temporarily full 🔥"
+
+    # The start offset selects only the remainder of the line.
+    assert _error_message(b"SERVER_ERROR café", 13) == "café"
+
+    # An empty remainder decodes to the empty string.
+    assert _error_message(b"SERVER_ERROR ", 13) == ""
+    assert _error_message(b"", 0) == ""
+
+    # Non-UTF-8 error bytes fall back to the hex encoding; the fallback is live.
+    assert _error_message(b"SERVER_ERROR " + bytes([255]), 13) == "Non-UTF-8 server error (hex): ff"
+    assert _error_message(b"SERVER_ERROR " + bytes([255, 254, 253]), 13) == "Non-UTF-8 server error (hex): fffefd"
+    # A valid prefix followed by an invalid continuation byte still falls back.
+    assert _error_message(b"SERVER_ERROR " + bytes("ok") + bytes([200]), 13) == "Non-UTF-8 server error (hex): 6f6bc8"
+
 def _fake_server(bytes listener, bytes value):
     auto socket = net.accept(listener)
     try:
@@ -1259,6 +1284,33 @@ def _typed_serde_flags():
     except MemcacheSerdeError:
         bad_text = True
     assert bad_text
+
+@test
+def _text_serde_decodes_values():
+    auto codec = TextSerde()
+    # Round-trips and direct decodes return plain text, never a b'...' repr.
+    for value in ["", "plain ascii", "café", "naïve Ω 𝄞 漢字", "line\r\nbreak"]:
+        auto encoded, flags = codec.serialize(b"text", value)
+        assert flags == 16
+        assert codec.deserialize(b"text", encoded, flags) == value
+        assert codec.deserialize(b"text", bytes(value), 16) == value
+
+    # A non-text flag is rejected before any decode attempt.
+    auto wrong_flag = False
+    try:
+        codec.deserialize(b"text", bytes("value"), 0)
+    except MemcacheSerdeError:
+        wrong_flag = True
+    assert wrong_flag
+
+    # Invalid UTF-8 under the text flag raises; the decode-error branch is live.
+    for invalid in [bytes([255]), bytes([192, 128]), bytes("ok") + bytes([200])]:
+        auto rejected = False
+        try:
+            codec.deserialize(b"text", invalid, 16)
+        except MemcacheSerdeError:
+            rejected = True
+        assert rejected
 
 struct _KeySerde:
     def serialize(self, bytes key, str value) -> (bytes, int64):
