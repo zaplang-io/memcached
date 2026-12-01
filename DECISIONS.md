@@ -162,6 +162,19 @@ payloads. Custom codec errors use the same exception type.
   shard results on errors, and invalid caller input still raises.
   [pymemcache HashClient](https://github.com/pinterest/pymemcache/blob/master/pymemcache/client/hash.py)
 
+## UTF-8 decoding of byte payloads (issue #23)
+
+Decoding bytes to `str` uses the two-argument `str(raw, "utf-8")` form.
+`zaplang-io/zap` #2178 redefined one-argument `str(bytes)` as the CPython
+`b'...'` **repr** (it no longer UTF-8-decodes and no longer raises on
+invalid UTF-8). The one-argument form therefore returned a repr instead of
+decoded text and left the invalid-UTF-8 fallbacks as dead code. The
+two-argument form decodes and raises on malformed input, so
+`_error_message` keeps its hex fallback and `TextSerde.deserialize` keeps
+its `MemcacheSerdeError` on bad payloads.
+[CPython bytes.decode](https://docs.python.org/3/library/stdtypes.html#bytes.decode),
+ref `zaplang-io/zap` #2178.
+
 <!--
 Add one section per decision as issues are implemented, e.g.:
 

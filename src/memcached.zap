@@ -66,7 +66,7 @@ struct TextSerde:
         if flags != 16:
             raise MemcacheSerdeError("Expected memcached text flag 16")
         try:
-            return str(value)
+            return str(value, "utf-8")
         except Exception as message:
             raise MemcacheSerdeError("Invalid memcached UTF-8 text: " + message)
 
@@ -119,7 +119,7 @@ def _validate_expire(int64 expire):
 def _error_message(bytes line, int64 start) -> str:
     auto raw = line[start:len(line)]
     try:
-        return str(raw)
+        return str(raw, "utf-8")
     except Exception:
         return "Non-UTF-8 server error (hex): " + hex.encode(raw)
 
