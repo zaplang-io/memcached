@@ -1322,7 +1322,7 @@ struct _KeySerde:
         auto prefix = key + b":"
         if flags != 888 or len(value) < len(prefix) or value[0:len(prefix)] != prefix:
             raise ValueError("custom deserialization error")
-        return str(value[len(prefix):len(value)])
+        return str(value[len(prefix):len(value)], "utf-8")
 
 def _serde_peer(bytes listener):
     auto socket = net.accept(listener)
